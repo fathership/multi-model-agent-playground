@@ -1,0 +1,20 @@
+{
+  "name": "agent-sandbox",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c cyan,magenta \"npm run dev -w @sandbox/server\" \"npm run dev -w @sandbox/web\"",
+    "build": "npm run build -w @sandbox/web && npm run build -w @sandbox/server",
+    "start": "npm run start -w @sandbox/server",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "@types/node": "*"
+  },
+  "engines": { "node": ">=22" }
+}

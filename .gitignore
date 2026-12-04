@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+coverage/
+
+# Gizli anahtarlar ve yerel ayarlar asla depoya girmez
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.railway/
+.claude/
+.vscode/
+.idea/

@@ -1,0 +1,19 @@
+{
+  "name": "@sandbox/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --external:@anthropic-ai/sdk --external:hono --external:@hono/node-server --outfile=dist/server.mjs",
+    "start": "node dist/server.mjs"
+  },
+  "dependencies": {
+    "@sandbox/core": "*",
+    "hono": "^4.13.23",
+    "@hono/node-server": "^2.1.11"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "esbuild": "^0.28.2"
+  }
+}
