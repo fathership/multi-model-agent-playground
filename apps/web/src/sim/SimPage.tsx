@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Activity, Ban, Check, CircleAlert, Database, GitBranch, Inbox, ListTree, Mail as MailIcon, PenLine, Play, Reply, RotateCcw, Send, Square, Tag, Undo2, Users, X,
+  Activity, Ban, Check, GitCommitHorizontal, CircleAlert, Database, GitBranch, Inbox, ListTree, Mail as MailIcon, PenLine, Play, Reply, RotateCcw, Send, Square, Tag, Undo2, Users, X,
 } from 'lucide-react';
 import type { Mail, SimAction } from '@sandbox/core/shared';
 import { useStore } from '../store';
 import { view } from '../runView';
-import { Button, Chip, cx, Drawer, Empty, Segmented, Switch } from '../components/ui';
+import { Button, Chip, cx, Drawer, Empty, inputCls, Segmented, Switch } from '../components/ui';
 import { Timeline } from '../pages/run/Timeline';
 import { FlowGraph } from '../pages/run/FlowGraph';
 import { RunSummary } from '../pages/run/RunSummary';
@@ -15,6 +15,7 @@ import { useSim } from './simStore';
 import { simApi } from './simApi';
 import { Compose } from './Compose';
 import { DataBrowser } from './DataBrowser';
+import { VersionsDialog } from './Versions';
 
 type Pane = 'left' | 'mail' | 'trace';
 const time = (at: string) => at.slice(11, 16);
@@ -39,10 +40,13 @@ export function ApprovalCard({ a, compact }: { a: SimAction; compact?: boolean }
   const st = STATUS[a.status];
   const args = a.args as Record<string, string | number>;
   const [busy, setBusy] = useState(false);
-  const decide = async (d: 'approve' | 'reject') => {
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState('');
+  const decide = async (d: 'approve' | 'reject', toPolicy = false) => {
     setBusy(true);
-    await sim.act(() => simApi.decide(a.id, d), d === 'approve' ? 'Onaylandı ve uygulandı.' : 'Reddedildi.');
+    const ok = await sim.act(() => simApi.decide(a.id, d), d === 'approve' ? 'Onaylandı ve uygulandı.' : 'Reddedildi.');
     setBusy(false);
+    if (ok && toPolicy && reason.trim()) sim.setSuggest({ reason: reason.trim(), actionId: a.id });
   };
   return (
     <div className={cx('rounded-[14px] border bg-panel p-3.5', a.status === 'pending' ? 'border-warn/40' : 'border-line')}>
@@ -72,9 +76,33 @@ export function ApprovalCard({ a, compact }: { a: SimAction; compact?: boolean }
           <Button size="sm" variant="primary" disabled={busy} onClick={() => decide('approve')}>
             <Check size={14} /> Onayla
           </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => decide('reject')}>
+          <Button size="sm" variant="ghost" disabled={busy || rejecting} onClick={() => setRejecting(true)}>
             <X size={14} /> Reddet
           </Button>
+        </div>
+      )}
+      {a.status === 'pending' && rejecting && (
+        <div className="mt-3 rounded-[12px] border border-line p-3">
+          <label className="text-[12.5px] font-medium">Neden reddediyorsun?</label>
+          <textarea
+            autoFocus
+            className={cx(inputCls, 'mt-1.5 min-h-[64px] text-[13px]')}
+            maxLength={1000}
+            placeholder="ör. Sipariş numarası doğrulanmadan iade açılmaz."
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" variant="primary" disabled={busy || !reason.trim()} onClick={() => decide('reject', true)} title="Reddeder; gerekçeni model politikaya işler, farkı görüp onaylarsın">
+              Reddet ve politikaya ekle
+            </Button>
+            <Button size="sm" variant="soft" disabled={busy} onClick={() => decide('reject')}>
+              Yalnızca reddet
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRejecting(false)}>
+              Vazgeç
+            </Button>
+          </div>
         </div>
       )}
     </div>
@@ -219,6 +247,11 @@ function MailView() {
           <>
             {(run || isLive) && (
               <div className="rounded-[18px] border border-line bg-panel-2 p-5">
+                {run && run.status === 'done' && !sim.world?.actions.some((a) => a.mailId === mail.id && a.type === 'cevap') && (
+                  <div className="mb-3 flex gap-2 rounded-[12px] bg-warn-soft px-3 py-2 text-[12.5px] text-warn">
+                    <CircleAlert size={14} className="mt-0.5 shrink-0" /> Ekip müşteriye cevap göndermedi (cevap_gonder çağrılmadı); aşağıdaki yalnızca iç not. İzde yöneticinin son turlarına bak.
+                  </div>
+                )}
                 <div className="flex items-center gap-2 text-[13px] font-semibold">
                   <Users size={15} className="text-fg-2" /> Ekibin iç notu
                   {run && <span className="ml-auto text-[11.5px] font-normal text-fg-3">{s.modelInfo(run.config.orchestrator.model)?.label ?? run.config.orchestrator.model}</span>}
@@ -352,6 +385,7 @@ function TopBar({ onData }: { onData(): void }) {
   const pending = w?.actions.filter((a) => a.status === 'pending').length ?? 0;
   const busy = sim.running || !!sim.shift;
   const [resetOpen, setResetOpen] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-[18px] border border-line bg-panel px-4 py-2.5 shadow-card">
       <div className="mr-2 min-w-0">
@@ -383,6 +417,9 @@ function TopBar({ onData }: { onData(): void }) {
         </button>
       )}
       <div className="ml-auto flex gap-2">
+        <Button variant="ghost" onClick={() => setVersionsOpen(true)} title="Ekip ve politika sürümleri">
+          <GitCommitHorizontal size={14} /> {sim.activeVersion ? `v${sim.activeVersion.n}` : 'Kaydedilmedi'}
+        </Button>
         <Button variant="soft" onClick={onData}>
           <Database size={14} /> Şirket verisi
         </Button>
@@ -391,6 +428,7 @@ function TopBar({ onData }: { onData(): void }) {
         </Button>
       </div>
       {resetOpen && <ResetDialog onClose={() => setResetOpen(false)} />}
+      {versionsOpen && <VersionsDialog onClose={() => setVersionsOpen(false)} />}
     </div>
   );
 }

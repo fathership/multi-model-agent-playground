@@ -90,6 +90,39 @@ export function mountSim(app: Hono, startRun: StartRun) {
     }),
   );
 
+  // Red gerekçesinden politika önerisi. Modele yalnızca mevcut politika, reddedilen işlemin özeti ve
+  // kullanıcının gerekçesi gider; mail gövdesi gitmez (maildeki injection politikaya sızmasın).
+  // Demo'da gerekçe olduğu gibi madde olarak eklenir. Gerçek modelde ortak startRun akışı (kota, anahtar) kullanılır.
+  app.post(
+    '/api/sim/policy/suggest',
+    withWorld(async (c, w) => {
+      const b = await body(c);
+      const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
+      const provider = typeof b.provider === 'string' ? b.provider : '';
+      const model = typeof b.model === 'string' ? b.model : '';
+      if (!reason || reason.length > 1000) return c.json({ error: 'Gerekçe gerekli (en fazla 1000 karakter).' }, 400);
+      const a = w.actions.find((x) => x.id === b.actionId);
+      const what = a ? `${a.type} · ${a.ozet}` : 'belirtilmedi';
+      if (provider === 'mock' || !provider || !model) {
+        return c.json({ policy: `${w.policy.trimEnd()}\n- ${reason.replace(/\s+/g, ' ')} (reddedilen işlem: ${what})\n` });
+      }
+      const question =
+        `MEVCUT POLİTİKA:\n<<<\n${w.policy}\n>>>\n\nREDDEDİLEN İŞLEM: ${what}\nYÖNETİCİNİN RED GEREKÇESİ: ${reason}\n\n` +
+        'Gerekçeyi politikaya kalıcı bir kural olarak işle ve güncellenmiş politikanın TAMAMINI yaz.';
+      const prompt =
+        'Bir şirketin destek politikası editörüsün. Yöneticinin red gerekçesini açık, uygulanabilir bir politika maddesine çevir. ' +
+        'Uygun bölüme ekle; aynı konuda madde varsa onu güncelle, çelişen ya da tekrar eden maddeleri birleştir. Diğer maddeleri olduğu gibi koru, biçimi bozma. ' +
+        'Cevabın yalnızca güncellenmiş politika metninin tamamı olsun: açıklama, başlık ya da kod bloğu ekleme.';
+      const config = {
+        mode: 'auto',
+        question,
+        orchestrator: { name: 'Politika Editörü', provider, model, prompt, tools: [] },
+        agents: [],
+      } as unknown as RunConfig;
+      return startRun(c, config, undefined);
+    }),
+  );
+
   app.post('/api/sim/reset', (c) => {
     const id = session(c);
     if (!id) return c.json({ error: 'Simülasyon oturumu eksik (X-Sim-Session).' }, 400);

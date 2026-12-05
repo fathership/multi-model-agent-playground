@@ -6,7 +6,15 @@ import { createHistory, type RunRecord } from '../history';
 import { simApi } from './simApi';
 
 export type SimRoute = 'desk' | 'actions' | 'history' | 'connections' | 'settings';
-export type SimRun = RunRecord & { mailId: string; subject: string };
+export type SimRun = RunRecord & { mailId: string; subject: string; version?: number };
+/** Ekibin (tüm talimatlar, kılavuzlar, bağlantılar) ve politikanın birlikte kaydedilmiş hâli. */
+export interface SimVersion {
+  n: number;
+  at: number;
+  label: string;
+  draft: SimDraft;
+  policy: string;
+}
 
 export interface SimDraft {
   mode: Mode;
@@ -78,6 +86,28 @@ function useSimValue() {
   const abortRef = useRef<AbortController | null>(null);
   const stopShift = useRef(false);
   const running = current?.status === 'running';
+  const [suggest, setSuggest] = useState<{ reason: string; actionId?: string } | null>(null);
+  const [versions, setVersions] = useState<SimVersion[]>(() => read<SimVersion[]>('sim.versions', []));
+  useEffect(() => {
+    localStorage.setItem('sim.versions', JSON.stringify(versions));
+  }, [versions]);
+  /** Şu anki ekip ve politika kayıtlı bir sürümle birebir aynıysa o sürüm; değilse kaydedilmemiş değişiklik var. */
+  const activeVersion = (() => {
+    if (!draft || !world) return null;
+    const d = JSON.stringify(draft);
+    return [...versions].reverse().find((v) => v.policy === world.policy && JSON.stringify(v.draft) === d) ?? null;
+  })();
+  const saveVersion = useCallback(
+    (label: string, policy?: string) => {
+      if (!draft || !world) return;
+      setVersions((vs) => [...vs, { n: (vs.at(-1)?.n ?? 0) + 1, at: Date.now(), label: label.trim() || 'Elle kaydedildi', draft, policy: policy ?? world.policy }].slice(-50));
+    },
+    [draft, world],
+  );
+  // İlk açılışta başlangıç hâli v1 olarak kaydedilir.
+  useEffect(() => {
+    if (draft && world && !versions.length) saveVersion('Başlangıç');
+  }, [draft, world, versions.length, saveVersion]);
 
   const setRoute = useCallback((r: SimRoute) => {
     location.hash = '/' + r;
@@ -189,7 +219,7 @@ function useSimValue() {
         ...(draft.mode === 'auto' && draft.sequential ? { sequential: true } : {}),
         ...(customGuides(draft.guides) ? { guides: customGuides(draft.guides) } : {}),
       };
-      const rec: SimRun = { id: crypto.randomUUID(), startedAt: Date.now(), question: mail.subject, subject: mail.subject, mailId, config, events: [], status: 'running' };
+      const rec: SimRun = { id: crypto.randomUUID(), startedAt: Date.now(), question: mail.subject, subject: mail.subject, mailId, config, events: [], status: 'running', version: activeVersion?.n };
       setSelected(mailId);
       setCurrent(rec);
       const ac = new AbortController();
@@ -229,7 +259,7 @@ function useSimValue() {
       await refresh();
       return final.status;
     },
-    [draft, world, keys, s.features.gate, refresh],
+    [draft, world, keys, s.features.gate, refresh, activeVersion?.n],
   );
 
   /** Vardiya: okunmamış mailleri sırayla işler. Durdur kuyruğu da keser. */
@@ -286,8 +316,27 @@ function useSimValue() {
     [notify, refresh],
   );
 
+  /** Sürümü geri yükler: ekip taslağı ve sunucudaki politika birlikte döner. */
+  const restoreVersion = useCallback(
+    async (v: SimVersion) => {
+      setDraft(v.draft);
+      await act(() => simApi.policy(v.policy), `v${v.n} geri yüklendi.`);
+    },
+    [act],
+  );
+  /** Onaylanan politika önerisini uygular ve yeni sürüm açar. */
+  const applyPolicy = useCallback(
+    async (policy: string, label: string) => {
+      const ok = await act(() => simApi.policy(policy), 'Politika güncellendi, yeni sürüm kaydedildi.');
+      if (ok) saveVersion(label, policy);
+    },
+    [act, saveVersion],
+  );
+
   return {
     route, setRoute,
+    suggest, setSuggest,
+    versions, activeVersion, saveVersion, restoreVersion, applyPolicy,
     world, worldError, refresh, act,
     selected, selectMail,
     draft, update, resetTeam, setGate, editing, setEditing,

@@ -58,6 +58,7 @@ export function SimHistoryPage() {
                     {r.tokens ? ` · ${fmt.num(r.tokens)} token` : ''} {r.cost ? ` · ${fmt.cost(r.cost)}` : ''}
                   </div>
                 </div>
+                {r.version && <Chip>v{r.version}</Chip>}
                 {!!r.warnings && <Chip tone="warn">{r.warnings} uyarı</Chip>}
                 <Chip tone={TONE[r.status]}>{LABEL[r.status]}</Chip>
               </button>

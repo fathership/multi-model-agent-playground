@@ -35,6 +35,8 @@ export interface Scenario {
   suggestions?: string[];
   tools?: ToolDefinition[];
   fixtures?: Record<string, unknown>;
+  /** Yöneticinin tur payı (varsayılan motorun hesabı). Kendi araçları çok olan senaryolar artırır. */
+  orchestratorTurns?: number;
   /** Her araç çağrısından önce çalışır. allow:false aracı engeller ve uyarı üretir. */
   gate?(req: ToolGateRequest): GateResult;
   /** Çalıştırma bitince puan kartı */

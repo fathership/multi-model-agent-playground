@@ -42,4 +42,21 @@ describe('simülasyon uçları', () => {
     const reset = await (await app.request('/api/sim/reset', { method: 'POST', headers: H(s) })).json();
     expect(reset.mails.filter((m: any) => m.folder === 'sent')).toHaveLength(0);
   });
+
+  it('red gerekçesinden politika önerisi: Demo gerekçeyi ekler, politikayı değiştirmez', async () => {
+    const s = 'oturum-politika';
+    const before = (await world(s)).policy;
+    const r = await app.request('/api/sim/policy/suggest', {
+      method: 'POST',
+      headers: H(s),
+      body: JSON.stringify({ reason: 'Sipariş no doğrulanmadan iade açılmaz.', provider: 'mock', model: 'demo-fast' }),
+    });
+    expect(r.status).toBe(200);
+    const { policy } = await r.json();
+    expect(policy.startsWith(before.trimEnd())).toBe(true);
+    expect(policy).toContain('Sipariş no doğrulanmadan iade açılmaz.');
+    expect((await world(s)).policy).toBe(before);
+    const empty = await app.request('/api/sim/policy/suggest', { method: 'POST', headers: H(s), body: JSON.stringify({ reason: ' ', provider: 'mock' }) });
+    expect(empty.status).toBe(400);
+  });
 });

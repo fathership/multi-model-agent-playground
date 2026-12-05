@@ -5,6 +5,7 @@ import { cx, Switch } from '../components/ui';
 import { ConnectionsPage } from '../pages/ConnectionsPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { SimProvider, useSim, type SimRoute } from './simStore';
+import { PolicySuggestDialog } from './Versions';
 import { SimPage } from './SimPage';
 import { SimHistoryPage } from './SimHistoryPage';
 import { simApi } from './simApi';
@@ -70,7 +71,7 @@ function SimRail() {
   );
 }
 
-/** Simülasyona özel admin ayarları (Ayarlar > gizli admin menüsü içinde görünür). */
+/** Simülasyona özel admin ayarları (Ayarlar > Admin kartında görünür). */
 function SimAdmin() {
   const sim = useSim();
   const w = sim.world;
@@ -97,6 +98,7 @@ function Shell() {
       <SimRail />
       <main className="min-h-0 min-w-0 flex-1 overflow-hidden">{page}</main>
       {sim.editing && <SimAgentDialog />}
+      {sim.suggest && <PolicySuggestDialog reason={sim.suggest.reason} actionId={sim.suggest.actionId} onClose={() => sim.setSuggest(null)} />}
       {s.toast && (
         <div
           role="status"

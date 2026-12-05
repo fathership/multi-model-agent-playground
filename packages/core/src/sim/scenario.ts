@@ -19,6 +19,9 @@ export function simScenario(w: World, mailId: string): Scenario & { question: st
       agents: [],
     },
     tools: simTools(w, mailId),
+    // Yönetici politika okur, sırayla birkaç uzmana delege eder, cevap gönderir ve iç not yazar:
+    // varsayılan 5 tur sıralı modda cevap_gonder'e yer bırakmıyordu.
+    orchestratorTurns: 12,
     question: simQuestion(w, mail),
   };
 }
